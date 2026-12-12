@@ -1,0 +1,1 @@
+locust 2.48.0 from /Users/user/mlops-hw1/.venv/lib/python3.12/site-packages/locust (Python 3.12.10)

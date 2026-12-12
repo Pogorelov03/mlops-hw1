@@ -1,0 +1,1 @@
+ghcr.io/pogorelov03/mlops-hw1@sha256:0202848afe171b1e5b54d034fb401ef043cc70a2448cec98a3b3d6c0d7ed7787

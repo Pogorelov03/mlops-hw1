@@ -1,0 +1,1 @@
+Docker CPUs=8 MemoryBytes=7266934784 Architecture=aarch64
