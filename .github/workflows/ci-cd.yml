@@ -4,8 +4,28 @@ name: CI/CD - MNIST Inference Service
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "models/**"
+      - "requirements.txt"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/**"
+      - "tests/**"
+      - "test_request.py"
+
   pull_request:
     branches: [main]
+    paths:
+      - "app/**"
+      - "models/**"
+      - "requirements.txt"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/**"
+      - "tests/**"
+      - "test_request.py"
+
   workflow_dispatch:
 
 permissions:
