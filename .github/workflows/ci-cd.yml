@@ -1,0 +1,102 @@
+
+name: CI/CD - MNIST Inference Service
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set image name
+        run: |
+          echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_NAME:latest" \
+            -t "$IMAGE_NAME:$GITHUB_SHA" \
+            .
+
+      - name: Check image size
+        run: |
+          SIZE=$(docker image inspect "$IMAGE_NAME:latest" --format '{{.Size}}')
+
+          echo "Image size: $SIZE bytes"
+
+          if [ "$SIZE" -ge 1000000000 ]; then
+            echo "Image exceeds 1 GB limit"
+            exit 1
+          fi
+
+      - name: Run Docker container
+        run: |
+          docker run -d \
+            --name mnist-server \
+            --cpus=4 \
+            --memory=16g \
+            -p 127.0.0.1:8080:8080 \
+            "$IMAGE_NAME:latest"
+
+      - name: Wait for server readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/v2/health/ready; then
+              echo "Server is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Server failed to start"
+          docker logs mnist-server
+          exit 1
+
+      - name: Check Python dependencies
+        run: |
+          docker exec mnist-server python -m pip check
+          docker exec mnist-server python -m pip list
+
+      - name: Run inference and fuzzing tests
+        run: |
+          python3 test_request.py
+          python3 tests/test_fuzzing.py
+
+      - name: Show container logs
+        if: always()
+        run: docker logs mnist-server || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f mnist-server || true
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io \
+            -u "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Publish Docker image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$GITHUB_SHA"
