@@ -259,5 +259,88 @@ class TestInference(unittest.TestCase):
         self.assertEqual(status, 200)
 
 
+    def test_invalid_parameters(self):
+        invalid_values = [
+            None,
+            [],
+            42,
+            "bad",
+            {"x": []},
+            {"x": {}},
+            {"x": None},
+            {"x": float("nan")},
+            {"x": float("inf")},
+        ]
+
+        for location in ("request", "input", "output"):
+            for value in invalid_values:
+                with self.subTest(location=location, value=value):
+                    payload = self.make_payload()
+
+                    if location == "request":
+                        target = payload
+                    elif location == "input":
+                        target = payload["inputs"][0]
+                    else:
+                        payload["outputs"] = [
+                            {"name": self.output_info["name"]}
+                        ]
+                        target = payload["outputs"][0]
+
+                    target["parameters"] = value
+                    self.check_error(payload)
+
+    def test_valid_parameters(self):
+        valid_values = [
+            {},
+            {
+                "text": "test",
+                "integer": 1,
+                "number": 0.5,
+                "flag": True,
+            },
+        ]
+
+        for location in ("request", "input", "output"):
+            for value in valid_values:
+                with self.subTest(location=location, value=value):
+                    payload = self.make_payload()
+
+                    if location == "request":
+                        target = payload
+                    elif location == "input":
+                        target = payload["inputs"][0]
+                    else:
+                        payload["outputs"] = [
+                            {"name": self.output_info["name"]}
+                        ]
+                        target = payload["outputs"][0]
+
+                    target["parameters"] = value
+                    self.check_success(payload)
+
+    def test_invalid_utf8_error_format(self):
+        req = urllib.request.Request(
+            BASE_URL + INFER_URL,
+            data=b"\xff",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                self.fail(
+                    f"Expected HTTP 400, received {response.status}"
+                )
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 400)
+
+            result = json.loads(error.read())
+
+            self.assertIsInstance(result, dict)
+            self.assertIn("error", result)
+            self.assertIsInstance(result["error"], str)
+            self.assertNotIn("detail", result)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

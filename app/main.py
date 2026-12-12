@@ -4,6 +4,7 @@ import numpy as np
 from fastapi import FastAPI, Body, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.model import (
     MNISTModel,
@@ -22,7 +23,7 @@ model = MNISTModel()
 
 # Обработка ошибок в формате Open Inference Protocol
 
-@app.exception_handler(HTTPException)
+@app.exception_handler(StarletteHTTPException)
 async def http_error_handler(request: Request, exc):
     return JSONResponse(
         status_code=exc.status_code,
@@ -106,7 +107,21 @@ def model_metadata(
 
     return model.metadata()
 
+def validate_parameters(obj):
+    if "parameters" not in obj:
+        return
 
+    parameters = obj["parameters"]
+
+    if not isinstance(parameters, dict):
+        raise HTTPException(400, "Invalid parameters")
+
+    for value in parameters.values():
+        if type(value) not in (str, int, float, bool):
+            raise HTTPException(400, "Invalid parameter value")
+
+        if type(value) is float and not np.isfinite(value):
+            raise HTTPException(400, "Invalid parameter value")
 # INFERENCE API
 
 @app.post("/v2/models/{model_name}/infer")
@@ -119,6 +134,7 @@ def infer(
     model_version: str = MODEL_VERSION
 ):
     check_model(model_name, model_version)
+    validate_parameters(payload)
 
     request_id = payload.get("id", "")
 
@@ -136,6 +152,8 @@ def infer(
 
     if not isinstance(tensor, dict):
         raise HTTPException(400, "Invalid input tensor")
+
+    validate_parameters(tensor)
 
     if tensor.get("name") != model.input_name:
         raise HTTPException(400, "Invalid input name")
@@ -195,6 +213,8 @@ def infer(
             raise HTTPException(
                 400, "Invalid requested outputs"
             )
+
+        validate_parameters(requested[0])
 
     # Выполняем inference
     with np.errstate(over="ignore", invalid="ignore"):
